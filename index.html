@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>화살표 지뢰 찾기: 센트럴 세이프</title>
+  <style>
+    :root {
+      --primary-color: #4a90e2;
+      --bg-color: #f5f7fa;
+      --card-bg: #ffffff;
+      --cell-bg: #e2e8f0;
+      --cell-hover: #cbd5e1;
+      --text-color: #334155;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 10px;
+    }
+
+    h1 {
+      margin-bottom: 5px;
+      color: var(--primary-color);
+      text-align: center;
+      font-size: 24px;
+    }
+
+    #setup-screen, #game-screen {
+      background: var(--card-bg);
+      padding: 25px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+      text-align: center;
+      max-width: 900px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+      text-align: left;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
+    select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 2px solid #cbd5e1;
+      font-size: 16px;
+      background-color: #fff;
+    }
+
+    #probability-display {
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 12px;
+      border-radius: 8px;
+      font-weight: bold;
+      margin-bottom: 20px;
+      font-size: 15px;
+    }
+
+    #bomb-ticker {
+      background: #f0fdf4;
+      border: 2px solid #bbf7d0;
+      color: #166534;
+      padding: 12px;
+      border-radius: 8px;
+      font-weight: bold;
+      margin-bottom: 15px;
+      font-size: 16px;
+      display: none;
+      transition: all 0.3s ease;
+    }
+
+    button {
+      background-color: var(--primary-color);
+      color: white;
+      border: none;
+      padding: 14px 24px;
+      font-size: 18px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.2s;
+    }
+
+    button:hover { background-color: #357abd; }
+
+    #game-screen { display: none; }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    .lives { color: #ef4444; }
+    .mines-left { color: #10b981; }
+
+    .tool-zone {
+      background: #f1f5f9;
+      border: 2px dashed #cbd5e1;
+      padding: 10px;
+      border-radius: 12px;
+      margin-bottom: 15px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #arrow-source { 
+      font-size: 36px; 
+      cursor: grab; 
+      user-select: none;
+      transition: transform 0.1s;
+    }
+    #arrow-source:active { transform: scale(1.1); }
+
+    .board-container {
+      width: 100%;
+      margin-bottom: 15px;
+      padding: 5px 0;
+      display: flex;
+      justify-content: center;
+    }
+
+    #board {
+      display: grid;
+      gap: 2px;
+      background: #94a3b8;
+      padding: 4px;
+      border-radius: 8px;
+      width: max-content;
+    }
+
+    .cell {
+      width: 32px;
+      height: 32px;
+      background-color: #bdc3c7;
+      border: 1px solid #95a5a6;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 15px;
+      cursor: pointer;
+      user-select: none;
+      box-sizing: border-box;
+    }
+
+    .cell:not(.revealed):not(.flagged):hover {
+      background-color: #cacfda;
+    }
+
+    .cell.revealed.c-0 { background-color: #e5e7eb; color: transparent; }
+    .cell.revealed.c-1 { background-color: #dbeafe; color: #1e40af; }
+    .cell.revealed.c-2 { background-color: #dcfce7; color: #166534; }
+    .cell.revealed.c-3 { background-color: #fee2e2; color: #991b1b; }
+    .cell.revealed.c-4 { background-color: #f3e8ff; color: #6b21a8; }
+    .cell.revealed.c-5 { background-color: #ffedd5; color: #9a3412; }
+    .cell.revealed.c-6 { background-color: #e6fffa; color: #065f46; }
+    .cell.revealed.c-7 { background-color: #f3f4f6; color: #374151; }
+    .cell.revealed.c-8 { background-color: #ffffff; color: #000000; }
+
+    .cell.flagged {
+      background-color: #fef08a;
+      border-color: #facc15;
+    }
+
+    .cell.flagged.time-bomb {
+      background-color: #bbf7d0;
+      border-color: #4ade80;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5);
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .modal-content {
+      background: white;
+      padding: 25px;
+      border-radius: 16px;
+      text-align: center;
+      max-width: 90%;
+      width: 320px;
+    }
+
+    .modal button { margin-top: 15px; }
+  </style>
+</head>
+<body>
+
+  <h1>🏹 지뢰찾기: 센트럴 세이프</h1>
+
+  <div id="setup-screen">
+    <div class="form-group">
+      <label for="board-size">판 크기 선택</label>
+      <select id="board-size">
+        <option value="10" selected>10 x 10</option>
+        <option value="13">13 x 13</option>
+        <option value="20">20 x 20</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="difficulty">지뢰 개수 선택</label>
+      <select id="difficulty">
+        <option value="10" selected>10개 (시한폭탄 1개)</option>
+        <option value="20">20개 (시한폭탄 2개)</option>
+        <option value="30">30개 (시한폭탄 3개)</option>
+      </select>
+    </div>
+
+    <div id="probability-display">지뢰 확률 계산 중...</div>
+    <button id="start-btn">게임 시작하기</button>
+  </div>
+
+  <div id="game-screen">
+    <div id="bomb-ticker">🚨 시한폭탄 자폭 확률: 0%</div>
+
+    <div class="status-bar">
+      <div class="lives">목숨: <span id="lives-count">❤️❤️❤️</span></div>
+      <div class="mines-left">남은 지뢰: <span id="mines-count">0</span>개</div>
+    </div>
+
+    <div class="tool-zone">
+      <div class="tool-controls">
+        <div id="arrow-source" draggable="true">🏹</div>
+      </div>
+      <span style="font-size: 12px; color: #64748b; font-weight: bold;">[팁] 가운데 구역을 먼저 클릭하면 넓은 안전지대가 열립니다!</span>
+    </div>
+
+    <div class="board-container">
+      <div id="board"></div>
+    </div>
+
+    <button id="restart-btn" style="background-color: #64748b;">처음으로</button>
+  </div>
+
+  <div id="result-modal" class="modal">
+    <div class="modal-content">
+      <h2 id="result-title">게임 결과</h2>
+      <p id="result-message">메시지</p>
+      <button id="modal-close-btn">다시 하기</button>
+    </div>
+  </div>
+
+  <script>
+    let boardSize = 10;
+    let mineCount = 10;
+    let remainingMines = 10;
+    let lives = 3;
+    let boardData = []; 
+    let gameOver = false;
+
+    // 시한폭탄 변수
+    let timeMinesCount = 0;
+    let remainingTimeMines = 0;
+    let explodeChance = 0;  
+    let totalClicks = 0;  
+
+    const setupScreen = document.getElementById('setup-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const boardSizeSelect = document.getElementById('board-size');
+    const difficultySelect = document.getElementById('difficulty');
+    const probabilityDisplay = document.getElementById('probability-display');
+    const bombTicker = document.getElementById('bomb-ticker');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    
+    const boardElement = document.getElementById('board');
+    const livesCountElement = document.getElementById('lives-count');
+    const minesCountElement = document.getElementById('mines-count');
+    const arrowSource = document.getElementById('arrow-source');
+
+    const resultModal = document.getElementById('result-modal');
+    const resultTitle = document.getElementById('result-title');
+    const resultMessage = document.getElementById('result-message');
+    const modalCloseBtn = document.getElementById('modal-close-btn');
+
+    function updateProbability() {
+      const size = parseInt(boardSizeSelect.value);
+      const mines = parseInt(difficultySelect.value);
+      const totalCells = size * size;
+      const prob = ((mines / totalCells) * 100).toFixed(1);
+      const timeMines = Math.ceil(mines * 0.1);
+
+      probabilityDisplay.textContent = `첫 칸 지뢰 확률: ${prob}% (일반 지뢰 ${mines - timeMines}개 / ⏰시한폭탄 ${timeMines}개)`;
+    }
+
+    function startGame() {
+      boardSize = parseInt(boardSizeSelect.value);
+      mineCount = parseInt(difficultySelect.value);
+      remainingMines = mineCount;
+      lives = 3;
+      gameOver = false;
+      totalClicks = 0; 
+
+      timeMinesCount = Math.ceil(mineCount * 0.1);
+      remainingTimeMines = timeMinesCount;
+      explodeChance = 0; 
+
+      setupScreen.style.display = 'none';
+      gameScreen.style.display = 'block';
+
+      if (timeMinesCount > 0) {
+        bombTicker.style.display = 'block';
+        updateBombTicker();
+      } else {
+        bombTicker.style.display = 'none';
+      }
+
+      updateStatusUI();
+      initBoard();
+    }
+
+    function resetToSetup() {
+      gameScreen.style.display = 'none';
+      setupScreen.style.display = 'block';
+      updateProbability();
+    }
+
+    function updateBombTicker() {
+      if (remainingTimeMines <= 0) {
+        bombTicker.style.backgroundColor = "#e0f2fe";
+        bombTicker.style.borderColor = "#bae6fd";
+        bombTicker.style.color = "#0369a1";
+        bombTicker.textContent = "🛡️ 모든 시한폭탄 해제 완료! 안전 상태입니다.";
+        return;
+      }
+
+      if (totalClicks < 5) {
+        bombTicker.style.backgroundColor = "#f0fdf4";
+        bombTicker.style.borderColor = "#bbf7d0";
+        bombTicker.style.color = "#166534";
+        bombTicker.textContent = `🛡️ 안전 턴 (${totalClicks}/5) | 자폭 확률: 0% (5번째 클릭까지 절대 안전)`;
+      } else {
+        bombTicker.textContent = `🚨 남은 시한폭탄: ${remainingTimeMines}개 | 현재 자폭 위협 수준: ${explodeChance}%`;
+
+        if (explodeChance >= 80) {
+          bombTicker.style.backgroundColor = "#fef2f2";
+          bombTicker.style.borderColor = "#fca5a5";
+          bombTicker.style.color = "#b91c1c";
+        } else if (explodeChance >= 40) {
+          bombTicker.style.backgroundColor = "#fffbeb";
+          bombTicker.style.borderColor = "#fef08a";
+          bombTicker.style.color = "#b45309";
+        } else {
+          bombTicker.style.backgroundColor = "#f0fdf4";
+          bombTicker.style.borderColor = "#bbf7d0";
+          bombTicker.style.color = "#166534";
+        }
+      }
+    }
+
+    function initBoard() {
+      boardElement.innerHTML = '';
+      boardElement.style.gridTemplateColumns = `repeat(${boardSize}, 32px)`;
+      boardData = [];
+
+      // 1. 빈 판 생성
+      for (let r = 0; r < boardSize; r++) {
+        boardData[r] = [];
+        for (let c = 0; c < boardSize; c++) {
+          boardData[r][c] = {
+            row: r, col: c, hasMine: false, isTimeMine: false, isRevealed: false, isFlagged: false, adjacentMines: 0
+          };
+        }
+      }
+
+      // 2. 🔥 중앙 거대 안전지대 범위 계산 (맵 중앙 부근 설정)
+      const centerIndex = Math.floor(boardSize / 2);
+      // 판 크기에 따라 안전 반경 조절 (10x10이면 중심 기준 3x3~5x5 영역 보호)
+      const safeRadius = boardSize >= 20 ? 3 : 2; 
+
+      // 3. 지뢰 배치 (중앙 안전 구역을 피해서 설치)
+      let placedMines = 0;
+      let maxAttempts = boardSize * boardSize * 5; // 무한루프 방지 안전 장치
+      let attempts = 0;
+
+      while (placedMines < mineCount && attempts < maxAttempts) {
+        attempts++;
+        const randRow = Math.floor(Math.random() * boardSize);
+        const randCol = Math.floor(Math.random() * boardSize);
+
+        // 정중앙 구역 범위 내에 있다면 지뢰 설치 건너뛰기
+        if (Math.abs(randRow - centerIndex) <= safeRadius && Math.abs(randCol - centerIndex) <= safeRadius) {
+          continue; 
+        }
+
+        if (!boardData[randRow][randCol].hasMine) {
+          boardData[randRow][randCol].hasMine = true;
+          if (placedMines < timeMinesCount) {
+            boardData[randRow][randCol].isTimeMine = true;
+          }
+          placedMines++;
+        }
+      }
+
+      // 4. 주변 지뢰 숫자 세기
+      for (let r = 0; r < boardSize; r++) {
+        for (let c = 0; c < boardSize; c++) {
+          if (!boardData[r][c].hasMine) {
+            boardData[r][c].adjacentMines = countAdjacentMines(r, c);
+          }
+        }
+      }
+
+      // 5. DOM 요소 화면 그리기 및 이벤트 연결
+      for (let r = 0; r < boardSize; r++) {
+        for (let c = 0; c < boardSize; c++) {
+          const cellDiv = document.createElement('div');
+          cellDiv.classList.add('cell');
+          cellDiv.dataset.row = r;
+          cellDiv.dataset.col = c;
+
+          cellDiv.addEventListener('click', () => handleCellClick(r, c));
+          cellDiv.addEventListener('dragover', (e) => e.preventDefault());
+          cellDiv.addEventListener('drop', (e) => {
+            e.preventDefault();
+            handleArrowDrop(r, c);
+          });
+
+          boardElement.appendChild(cellDiv);
+        }
+      }
+    }
+
+    function countAdjacentMines(row, col) {
+      let count = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+            if (boardData[nr][nc].hasMine) count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    function updateStatusUI() {
+      livesCountElement.textContent = '❤️'.repeat(lives) || '💀';
+      minesCountElement.textContent = remainingMines;
+    }
+
+    function handleCellClick(row, col) {
+      if (gameOver) return;
+      const cell = boardData[row][col];
+      if (cell.isRevealed || cell.isFlagged) return;
+
+      totalClicks++; 
+
+      // 1. 확률 변동 로직 우선 실행
+      if (remainingTimeMines > 0) {
+        if (totalClicks <= 5) {
+          explodeChance = 0; 
+        } else {
+          if (checkIsNearTimeBomb(row, col)) {
+            explodeChance -= 25; 
+            if (explodeChance < 0) explodeChance = 0;
+          } else {
+            explodeChance += 20; 
+            if (explodeChance > 100) explodeChance = 100;
+          }
+        }
+        updateBombTicker();
+      }
+
+      // 2. 실시간 확률 기반 주사위 판정
+      if (remainingTimeMines > 0 && totalClicks > 5 && explodeChance > 0) {
+        if (explodeChance >= 100 || Math.random() * 100 < explodeChance) {
+          triggerTimeBombExplosion();
+          return;
+        }
+      }
+
+      // 3. 일반 셀 오픈 및 지뢰 판정
+      if (cell.hasMine) {
+        cell.isRevealed = true;
+        const cellElement = getCellElement(row, col);
+        cellElement.textContent = cell.isTimeMine ? '⏰' : '💣';
+        cellElement.style.backgroundColor = '#fecaca';
+        
+        if (cell.isTimeMine) {
+          remainingTimeMines--;
+          updateBombTicker();
+        }
+        loseLife();
+      } else {
+        revealCell(row, col);
+        checkWinCondition();
+      }
+    }
+
+    function checkIsNearTimeBomb(row, col) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+            if (boardData[nr][nc].isTimeMine && !boardData[nr][nc].isFlagged) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    function revealCell(row, col) {
+      const cell = boardData[row][col];
+      if (cell.isRevealed || cell.isFlagged) return;
+
+      cell.isRevealed = true;
+      const cellElement = getCellElement(row, col);
+      
+      const count = cell.adjacentMines;
+      cellElement.className = `cell revealed c-${count}`;
+
+      if (count > 0) {
+        cellElement.textContent = count;
+      } else {
+        cellElement.textContent = '';
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = row + dr;
+            const nc = col + dc;
+            if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+              revealCell(nr, nc);
+            }
+          }
+        }
+      }
+    }
+
+    function handleArrowDrop(row, col) {
+      if (gameOver) return;
+      const cell = boardData[row][col];
+      if (cell.isRevealed || cell.isFlagged) return;
+
+      const cellElement = getCellElement(row, col);
+
+      if (cell.hasMine) {
+        cell.isFlagged = true;
+        remainingMines--;
+
+        if (cell.isTimeMine) {
+          cellElement.textContent = '🎯'; 
+          cellElement.className = 'cell flagged time-bomb';
+          remainingTimeMines--;
+          explodeChance -= 30;
+        } else {
+          cellElement.textContent = '🏹';
+          cellElement.className = 'cell flagged';
+          explodeChance -= 15;
+        }
+        
+        if (explodeChance < 0) explodeChance = 0;
+        updateBombTicker();
+        updateStatusUI();
+        checkWinCondition();
+      } else {
+        loseLife();
+        cellElement.style.outline = '3px solid #ef4444';
+        setTimeout(() => { cellElement.style.outline = 'none'; }, 1000);
+      }
+    }
+
+    function triggerTimeBombExplosion() {
+      gameOver = true;
+      revealAllMines();
+      
+      for (let r = 0; r < boardSize; r++) {
+        for (let c = 0; c < boardSize; c++) {
+          if (boardData[r][c].isTimeMine) {
+            const cellElement = getCellElement(r, c);
+            cellElement.textContent = '💥';
+            cellElement.style.backgroundColor = '#f87171';
+          }
+        }
+      }
+
+      resultTitle.textContent = "💥 시한폭탄 100% 자폭!";
+      resultMessage.textContent = "확률 제어 실패로 시한폭탄이 결국 폭발했습니다!";
+      resultTitle.style.color = "#ef4444";
+      setTimeout(() => { resultModal.style.display = 'flex'; }, 500);
+    }
+
+    function loseLife() {
+      lives--;
+      updateStatusUI();
+      if (lives <= 0) endGame(false);
+    }
+
+    function checkWinCondition() {
+      if (remainingMines === 0) {
+        endGame(true);
+        return;
+      }
+      let safeCellsTotal = (boardSize * boardSize) - mineCount;
+      let revealedSafeCells = 0;
+      for (let r = 0; r < boardSize; r++) {
+        for (let c = 0; c < boardSize; c++) {
+          if (!boardData[r][c].hasMine && boardData[r][c].isRevealed) {
+            revealedSafeCells++;
+          }
+        }
+      }
+      if (revealedSafeCells === safeCellsTotal) endGame(true);
+    }
+
+    function endGame(isWin) {
+      gameOver = true;
+      revealAllMines();
+
+      if (isWin) {
+        resultTitle.textContent = "🎉 WINNER!";
+        resultMessage.textContent = "모든 위협을 해체하고 완벽하게 승리했습니다!";
+        resultTitle.style.color = "#10b981";
+      } else {
+        resultTitle.textContent = "💣 GAME OVER";
+        resultMessage.textContent = "작전에 실패했습니다.";
+        resultTitle.style.color = "#ef4444";
+      }
+
+      setTimeout(() => { resultModal.style.display = 'flex'; }, 500);
+    }
+
+    function revealAllMines() {
+      for (let r = 0; r < boardSize; r++) {
+        for (let c = 0; c < boardSize; c++) {
+          const cell = boardData[r][c];
+          if (cell.hasMine && !cell.isFlagged) {
+            const cellElement = getCellElement(r, c);
+            cellElement.textContent = cell.isTimeMine ? '⏰' : '💣';
+            cellElement.style.backgroundColor = '#fee2e2';
+          }
+        }
+      }
+    }
+
+    function getCellElement(row, col) {
+      return boardElement.querySelector(`[data-row='${row}'][data-col='${col}']`);
+    }
+
+    boardSizeSelect.addEventListener('change', updateProbability);
+    difficultySelect.addEventListener('change', updateProbability);
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', resetToSetup);
+    modalCloseBtn.addEventListener('click', () => {
+      resultModal.style.display = 'none';
+      resetToSetup();
+    });
+
+    arrowSource.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', 'arrow');
+    });
+
+    updateProbability();
+  </script>
+</body>
+</html>
